@@ -174,6 +174,8 @@ python Experimentos.py                   # deja todo en resultados/figuras/ (tar
 | `fig_ejemplos.png` | Un caso resuelto (china, d = 5) y un caso de falla (hubble, d = 3) |
 | `tabla_ablacion.csv` | Resumen numérico de la ablación |
 | `tabla_estimador.csv` | Aciertos del estimador del interleave en imágenes normales, con bloques negros agregados y con líneas negras alineadas con la grilla |
+| `tabla_tiempos.csv` | Tiempos de ejecución por partes del de la implementación en cada caso de estudio |
+
 
 En la ablación el costo base (el de la primera versión del proyecto) resuelve 111 de 168 casos y el método final 137.
 El estimador del interleave acertó en los 168 casos normales, en los 168 con bloques negros y en los 126 con líneas
