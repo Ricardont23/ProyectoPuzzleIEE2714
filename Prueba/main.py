@@ -1,52 +1,73 @@
+import os
+import sys
+import json
+
 import numpy as np
 import matplotlib.pyplot as plt
-from skimage import color, data, io
-import cv2
+from skimage import io
+
+from Ensamblador import ensamblador, preparar_imagen
+from Interpolador import visualizar_reconstruccion
 
 
-from GeneradorProblema import randomizador_y_gt
-from EstimadorExtractor import estimar_interleave, extraer_parches
-from EnsambadorBF import ensamblar_best_first, reconstruir_imagen
-from FuncionCosto import calcular_matrices_compatibilidad
-
-#Cargar Imagenes
-imagen_entrada = cv2.imread("ImagenesPrueba/AbelCortado.png")   
-imagen_entrada_rgb = cv2.cvtColor(imagen_entrada, cv2.COLOR_BGR2RGB)
-astro, cafe, hubble, chemistry, retina = data.astronaut(), data.coffee(), data.hubble_deep_field(), data.immunohistochemistry(), data.retina()
-
-#Parametros de ajuste
-R, C = 7, 7 
-d = 5
-seed = 23
-
-#Anclaje
-r_s, c_s = 4, 7
-r_t, c_t = 1, 2
-
-parche_anclaje = (r_s-1)*C + c_s           #convención 1...R y 1...C
+# Uso con anclaje: python main.py mosaico.png R C rs cs rt ct
+# Uso sin anclaje (bonus): python main.py mosaico.png R C
+# El anclaje va en base 1: el parche en la posicion (rs, cs) del mosaico va en la posicion (rt, ct).
 
 
-mosaico, gt = randomizador_y_gt(chemistry, R, C, d, seed)
-d_est, diagnostico = estimar_interleave(mosaico, R, C)
+if len(sys.argv) not in (4, 8):
+    print("Uso con anclaje: python main.py mosaico.png R C rs cs rt ct")
+    print("Uso sin anclaje: python main.py mosaico.png R C")
+    sys.exit(1)
 
-print(f"Estimacion de interleave {d_est} | Interleave real: {d}")
+ruta = sys.argv[1]
+R = int(sys.argv[2])
+C = int(sys.argv[3])
 
-parches = extraer_parches(mosaico, R, C, d_est)
+mosaico = io.imread(ruta)
 
-costo_h, costo_v = calcular_matrices_compatibilidad(parches, d_est, beta=0.8)
+if len(sys.argv) == 8:
+    r_s = int(sys.argv[4])
+    c_s = int(sys.argv[5])
+    r_t = int(sys.argv[6])
+    c_t = int(sys.argv[7])
+    ancla = ((r_s, c_s), (r_t, c_t))
+else:
+    ancla = None
 
-#Según el gt, en la posición (r_t = 1, c_t = 1) va el parche n° (4)*5 + 2 = 22, que corresponde a el "primer bloque"
-p_hat = ensamblar_best_first(R, C, parche_anclaje, r_t, c_t, costo_h, costo_v)
-imagen = reconstruir_imagen(parches, p_hat, mosaico.shape, d_est)
+resultado = ensamblador(mosaico, R, C, ancla)
 
-print(gt['P_GT'])
-print(p_hat)
+print("Modo:", resultado['modo'])
+print("Interleave estimado:", resultado['d_est'])
+print("Diagnostico [d=1, d=3, d=5]:", resultado['diagnostico_interleave'])
+print("P_hat:")
+print(resultado['P_hat'])
+for etapa in resultado['tiempos']:
+    print(f"Tiempo {etapa}: {resultado['tiempos'][etapa] * 1000:.1f} ms")
 
-fig, ax = plt.subplots(2, 2)
+# Guardamos las salidas en resultados/
+os.makedirs("resultados", exist_ok=True)
+nombre = os.path.splitext(os.path.basename(ruta))[0]
 
-ax[0][0].imshow(chemistry)
-ax[0][1].imshow(mosaico)
-ax[1][0].imshow(p_hat)
-ax[1][1].imshow(imagen)
+io.imsave(os.path.join("resultados", f"{nombre}_reconstruida.png"), resultado['imagen'], check_contrast=False)
+io.imsave(os.path.join("resultados", f"{nombre}_interpolada.png"), resultado['interpolada'], check_contrast=False)
 
+salida = {
+    "R": R,
+    "C": C,
+    "modo": resultado['modo'],
+    "anclaje_1_indexed": None if ancla is None else {"rs": r_s, "cs": c_s, "rt": r_t, "ct": c_t},
+    "d_est": resultado['d_est'],
+    "diagnostico_interleave": resultado['diagnostico_interleave'],
+    "tiempos_s": resultado['tiempos'],
+    "P_hat": np.array(resultado['P_hat']).tolist(),
+}
+with open(os.path.join("resultados", f"{nombre}_salida.json"), "w", encoding="utf-8") as f:
+    json.dump(salida, f, indent=4)
+
+fig = visualizar_reconstruccion(preparar_imagen(mosaico), resultado['imagen'], resultado['interpolada'],
+                                titulo=f"{nombre}: {R}x{C}, d estimado = {resultado['d_est']}",
+                                ruta=os.path.join("resultados", f"{nombre}_visualizacion.png"))
+
+print("Salidas guardadas en resultados/ con el prefijo", nombre)
 plt.show()

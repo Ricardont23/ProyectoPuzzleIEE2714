@@ -1,10 +1,12 @@
-import numpy as np
-import matplotlib.pyplot as plt
-from scipy.ndimage import gaussian_filter1d, zoom
-from skimage import color, data, io
+import os
+import sys
 import json
 
-def randomizador_y_gt(imagen: np.ndarray, R: int, C: int, d: int, seed: int):
+import numpy as np
+from skimage import io
+
+
+def randomizador_y_gt(imagen: np.ndarray, R: int, C: int, d: int, seed: int, carpeta: str = "GT JSON"):
 
     if imagen.ndim != 3 or imagen.shape[2] != 3 or imagen.dtype != np.uint8:
         raise ValueError("La imagen debe ser RGB de 3 canales y 8 bits (uint8).")
@@ -33,7 +35,7 @@ def randomizador_y_gt(imagen: np.ndarray, R: int, C: int, d: int, seed: int):
     img_crop = imagen[inicio_y : inicio_y + H, inicio_x : inicio_x + W]
 
 
-    q = d // 2 if d > 0 else 0
+    q = d // 2
 
     parches_originales = []
     for r_t in range(R):
@@ -95,9 +97,49 @@ def randomizador_y_gt(imagen: np.ndarray, R: int, C: int, d: int, seed: int):
         "P_GT": P_GT.tolist()
     }
 
-    with open("GT JSON/datos.json", "w", encoding="utf-8") as f:
+    # Guardamos el ground truth con un nombre distinto para cada caso
+    os.makedirs(carpeta, exist_ok=True)
+    nombre_archivo = os.path.join(carpeta, f"datos_R{R}_C{C}_d{d}_seed{seed}.json")
+
+    with open(nombre_archivo, "w", encoding="utf-8") as f:
         json.dump(ground_truth_data, f, indent=4)
 
     return mosaico, ground_truth_data
+
+
+if __name__ == "__main__":
+
+    # Uso: python GeneradorProblema.py imagen.png R C d seed
+    # Guarda el mosaico y el anclaje en casos/ (lo que ve el ensamblador) y el ground truth en GT JSON/
+    if len(sys.argv) != 6:
+        print("Uso: python GeneradorProblema.py imagen.png R C d seed")
+        sys.exit(1)
+
+    ruta = sys.argv[1]
+    R = int(sys.argv[2])
+    C = int(sys.argv[3])
+    d = int(sys.argv[4])
+    seed = int(sys.argv[5])
+
+    # Leemos la imagen y nos quedamos con los tres canales RGB
+    imagen = io.imread(ruta)
+    if imagen.ndim == 2:
+        imagen = np.stack([imagen, imagen, imagen], axis=2)
+    imagen = np.ascontiguousarray(imagen[:, :, :3]).astype(np.uint8)
+
+    mosaico, gt = randomizador_y_gt(imagen, R, C, d, seed)
+
+    os.makedirs("casos", exist_ok=True)
+    nombre = f"R{R}_C{C}_d{d}_seed{seed}"
+    io.imsave(os.path.join("casos", f"mosaico_{nombre}.png"), mosaico, check_contrast=False)
+
+    # El anclaje se guarda aparte porque es lo unico de la solucion que puede recibir el ensamblador
+    ancla = gt["anclaje_1_indexed"]
+    with open(os.path.join("casos", f"ancla_{nombre}.json"), "w", encoding="utf-8") as f:
+        json.dump(ancla, f, indent=4)
+
+    print("Mosaico:", os.path.join("casos", f"mosaico_{nombre}.png"))
+    print("Anclaje (rs, cs) -> (rt, ct):", (ancla["rs"], ancla["cs"]), "->", (ancla["rt"], ancla["ct"]))
+    print("Ground truth:", os.path.join("GT JSON", f"datos_{nombre}.json"))
 
 

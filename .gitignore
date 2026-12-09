@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+Prueba/resultados/
+Prueba/casos/
+Prueba/GT JSON/
+resultados/
+casos/
+GT JSON/
